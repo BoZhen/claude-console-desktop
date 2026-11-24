@@ -11,14 +11,17 @@
  *
  * This file decides where links go, answers HTTP logins, handles downloads,
  * permissions, the context menu and the keyboard shortcuts the pages must not swallow,
- * and watches the computers not shown for approvals and questions waiting.
+ * opens linked files with this computer's own programs (openfile.js), and watches the
+ * computers not shown for approvals and questions waiting.
  */
 const {
   app, BrowserWindow, Menu, ipcMain, shell, session, safeStorage, clipboard, net,
 } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
+const { pipeline } = require('node:stream/promises');
 const { createUpdater } = require('./updater');
+const { linkTarget, openFile, cleanCopies } = require('./openfile');
 const { LocalServer, serverFiles, CONSOLE_PORT, FM_PORT: LOCAL_FM_PORT } = require('./localserver');
 const {
   normalizeUrl, configComputers, urlsFor, displayName, nextId, loadComputers,
@@ -312,6 +315,8 @@ function contextMenu(guest, p) {
     if (isInternal(link) && isConsole) t.push({ label: 'Open in side pane', click: () => send('open-in-pane', link) });
     if (isInternal(link) && !isConsole) t.push({ label: 'Open in new tab', click: () => send('open-in-pane', link) });
     t.push({ label: 'Open in browser', click: () => shell.openExternal(link) });
+    const file = linkedFile(link);
+    if (file) t.push({ label: 'Open with default app', click: () => openWithDefaultApp(file) });
     t.push({ label: 'Copy link address', click: () => clipboard.writeText(link) });
     sep();
   }
@@ -377,8 +382,12 @@ function writeLogin(key, login) {
 app.on('login', (event, wc, details, authInfo, callback) => {
   if (authInfo.isProxy) return;
   event.preventDefault();
+  answerLogin(details.url, authInfo, callback);
+});
+
+/** Answers a server's request for a login at `url`: the one saved, else the user's. */
+function answerLogin(url, authInfo, callback) {
   const key = `${authInfo.scheme}|${authInfo.host}:${authInfo.port}|${authInfo.realm}`;
-  const url = details.url;
   // The file manager the app started has a login only the app knows.
   if (local && hasLocal() && authInfo.host === '127.0.0.1' && Number(authInfo.port) === local.fmPort
       && Date.now() - (offered.get(url) || 0) > 10000) {
@@ -407,7 +416,7 @@ app.on('login', (event, wc, details, authInfo, callback) => {
     retry: refused,
     canRemember: safeStorage.isEncryptionAvailable(),
   });
-});
+}
 
 ipcMain.on('auth-reply', (e, reply) => {
   for (const [key, p] of prompts) {
@@ -466,6 +475,82 @@ function setupSession() {
     callback(true);
   });
   ses.setPermissionCheckHandler((wc, permission, origin) => isInternal(origin) && allowed.has(permission));
+}
+
+// ------------------------------------------------------------------ open with default app
+
+/* A link to a file in a computer's file manager can be opened by this computer's own
+   program for that kind of file (openfile.js): the file itself when it is on this
+   computer, a copy fetched from the file manager when it is on another one. */
+
+const copiesDir = () => path.join(app.getPath('userData'), 'opened');
+
+/** The computer whose file manager a link goes to and the file it names, else null. */
+function linkedFile(link) {
+  const target = linkTarget(link);
+  if (!target) return null;
+  const fmOrigin = originOf(link);
+  const computer = computers.find((c) => originsOf(c).fm === fmOrigin);
+  return computer ? { computer, fmOrigin, target } : null;
+}
+
+/** A GET to a file manager, with the login its pages use (asked for if there is none). */
+function fmRequest(url) {
+  return new Promise((resolve, reject) => {
+    const req = net.request({ url, session: session.defaultSession, cache: 'no-store' });
+    req.on('login', (authInfo, callback) => {
+      if (authInfo.isProxy) callback(); else answerLogin(url, authInfo, callback);
+    });
+    req.on('error', reject);
+    req.on('response', (res) => resolve({
+      status: res.statusCode,
+      json: async () => {
+        const chunks = [];
+        for await (const c of res) chunks.push(c);
+        return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      },
+      save: (file) => pipeline(res, fs.createWriteStream(file, { mode: 0o600 })),
+      drop: () => res.resume(),
+    }));
+    req.end();
+  });
+}
+
+const megabytes = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`);
+
+async function openWithDefaultApp({ computer, fmOrigin, target }) {
+  const who = nameOf(computer);
+  let r;
+  try {
+    r = await openFile({ fmOrigin, target }, {
+      request: fmRequest,
+      shell,
+      fsp: fs.promises,
+      copiesDir: copiesDir(),
+      platform: process.platform,
+      // a small file is there at once; a large one takes a while, so say what goes on
+      onFetch: (name, size) => { if (size > 20e6) send('toast', { text: `Getting ${name} (${megabytes(size)}) from ${who}…` }); },
+    });
+  } catch (e) {
+    r = { how: 'error', name: target.split('/').pop(), error: (e && e.message) || String(e) };
+  }
+  if (process.env.CCD_DEBUG) console.log(`[open-file] ${target} → ${r.how} ${r.path || r.error || ''}`);
+  if (r.how === 'file') return;
+  if (r.how === 'copy') {
+    savedFiles.add(r.path);
+    send('toast', { text: `Opened a copy of ${r.name}: the file is on ${who}`, path: r.path });
+    return;
+  }
+  const text = {
+    shown: `${r.name} is a program: shown in its folder, not started`,
+    refused: `${r.name} is a program on ${who}: not opened here`,
+    unreachable: `Cannot reach the file manager of ${who}`,
+    login: `The file manager of ${who} needs a login`,
+    outside: `${r.name} is outside the folders the file manager of ${who} shows`,
+    missing: `No file ${r.name} on ${who}`,
+    old: `The file manager of ${who} is too old for this: update web-file-manager there`,
+  }[r.how === 'error' ? r.error : r.how];
+  send('toast', { text: text || `Could not open ${r.name}: ${r.error}` });
 }
 
 // ------------------------------------------------------------------ updates
@@ -822,6 +907,7 @@ if (!app.requestSingleInstanceLock()) {
     setupUpdater();
     createWindow();
     if (hasLocal()) localServer().start();
+    cleanCopies(copiesDir(), fs.promises, 14 * 24 * 3600 * 1000);
   });
   app.on('window-all-closed', () => app.quit());
   // The servers on this computer stop with the app, the claude processes they run too.

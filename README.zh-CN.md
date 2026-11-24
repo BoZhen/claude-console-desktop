@@ -77,6 +77,11 @@ profile，所以 sudo 会问一次密码（原因见 [Linux 在这台电脑上�
   抽屉当前显示的标签页对应的按钮会高亮。只有一台电脑时，侧边面板打开后按钮列隐藏，面板的标签栏里
   有同样的 Side chats、Agents 和 Settings 按钮；有[多台电脑](#多台电脑)时，按钮列留在面板旁边。有文件标签页打开时，标签栏里
   还有 **Close all**（Files 保留）。
+- **用默认程序打开**（右键点击文件链接，或聊天里的图片，选 Open with default app）：用这台电脑上
+  对应类型的程序打开文件，PDF 用 PDF 阅读器，图片用图片查看器。文件就在这台电脑上时，直接打开原文件。
+  文件在另一台电脑上时，先取回来，再打开只读的副本，窗口底部的提示会说明这一点。程序和可以执行的脚本
+  不会被启动：在这台电脑上的，改为在它所在的文件夹中显示。这个功能需要足够新的 web file manager
+  （能按路径查找文件）；版本太旧时，提示里会说明。
 - **指向其他网站的链接**在系统浏览器中打开。
 - **下载**（导出 session、文件管理器的下载按钮）直接存到“下载”文件夹，不会覆盖已有文件
   （改名为 `name (1).ext`）；窗口底部的提示可以在文件夹中显示这个文件。
@@ -110,8 +115,8 @@ profile，所以 sudo 会问一次密码（原因见 [Linux 在这台电脑上�
 
 app 从不占用 Esc：在控制台里，Esc 用来中断正在进行的回合。
 鼠标中键点击关闭侧边面板的标签页；右键点击标签页：重新加载、在浏览器中打开、复制地址、关闭、
-关闭其他、关闭所有文件标签页。在页面中右键：在侧边面板或浏览器中打开链接、复制、粘贴、
-保存图片、检查元素。
+关闭其他、关闭所有文件标签页。在页面中右键：在侧边面板或浏览器中打开链接、用默认程序打开链接的文件、
+复制、粘贴、保存图片、检查元素。
 
 ## 控制台运行在哪里
 
@@ -195,7 +200,7 @@ web file manager 的代码（`scripts/stage-server.sh` 从与本仓库并列检�
 scripts/publish.sh ["改动说明"]   # 把代码作为更新放到控制台上
 ```
 
-它把 app 的代码（`main.js`、`computers.js`、`updater.js`、`bundle-pick.js`、`localserver.js`、两个 preload、
+它把 app 的代码（`main.js`、`computers.js`、`updater.js`、`bundle-pick.js`、`localserver.js`、`openfile.js`、两个 preload、
 `shell/`、图标；完整列表见 `scripts/stage.sh`）打包成一个 asar 归档，其中的 `bundle.json` 写明版本号，
 即日期和分钟（`2026.10.23.0612`），用 Ed25519 密钥签名，放到 `~/.local/share/claude-console/desktop`。
 控制台在 `api/desktop/latest`（版本、大小、SHA-256、签名、所需的 Electron）和
@@ -386,6 +391,7 @@ npm 自己的设置（例如镜像源）写在 `.npmrc` 里，git 同样忽略�
 | `localserver.js` | “这台电脑”：Python 环境，启动和停止控制台与文件管理器 |
 | `server-requirements.txt` | 它们需要的 Python 包；`scripts/stage-server.sh` 把它们的代码复制进安装包 |
 | `computers.js` | 电脑列表：来自 `settings.json`、`config.json` 和命令行，迁移只支持一个服务器的旧设置，名字和首字母 |
+| `openfile.js` | “用默认程序打开”：链接的文件是否在这台电脑上，不在时取回的副本，以及哪些文件不会被启动 |
 | `main.js` | 窗口、链接去向、登录、下载、权限、右键菜单、快捷键、菜单，以及未显示电脑的通知流 |
 | `shell/index.html`、`shell.css`、`shell.js` | 窗口自己的页面：每台电脑一个控制台 `<webview>`、右侧按钮列及其中的电脑、带标签页的侧边面板、分隔条、查找栏、对话框 |
 | `preload-shell.js` | 窗口页面可以调用的 `main.js` 接口 |
@@ -397,7 +403,7 @@ npm 自己的设置（例如镜像源）写在 `.npmrc` 里，git 同样忽略�
 | `scripts/mac-dmg-background.html`、`make-mac-background.sh`；`assets/mac-dmg-*` | 磁盘镜像窗口：背景页面和图片、布局模板 |
 | `scripts/build-linux.sh`、`linux-deb.sh`、`linux-install.sh` | Linux 安装包：`.deb`，以及带 `install.sh` 的 tar.gz |
 | `scripts/stage.sh`、`publish.sh`、`make-update-key.sh` | 把 app 的代码作为签名的更新放到控制台上 |
-| `test/` | `npm test`（含 `computers.test.js`）；`e2e_update.py`、`e2e_config.py`、`e2e_computers.py`（多台电脑，用替身控制台）、`e2e_agents.py`（Agents 按钮，用旁边那份 claude-console 的真实页面）、`e2e_local.py`（这台电脑，用真实的服务器）；`mac-dmg-roundtrip.js`（配合 `mac-layout-check.py`、`mac-signatures.py`）；`readme_shots.py`（`figs/first-start.png`） |
+| `test/` | `npm test`（含 `computers.test.js`）；`e2e_update.py`、`e2e_config.py`、`e2e_computers.py`（多台电脑，用替身控制台）、`e2e_agents.py`（Agents 按钮，用旁边那份 claude-console 的真实页面）、`e2e_local.py`（这台电脑，用真实的服务器）、`e2e_openfile.py`（“用默认程序打开”，用旁边那份 web-file-manager 的真实文件管理器）；`mac-dmg-roundtrip.js`（配合 `mac-layout-check.py`、`mac-signatures.py`）；`readme_shots.py`（`figs/first-start.png`） |
 
 `CCD_DEBUG=1` 打印 `main.js` 处理的按键和它打开的右键菜单。
 

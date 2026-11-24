@@ -90,6 +90,13 @@ as a new release. An Intel Mac build is `ARCHS=x64 scripts/build-mac.sh` from a 
   tab bar has the same Side chats, Agents and Settings buttons; with
   [several](#several-computers) the rail stays beside it. The tab bar has **Close all**
   while any file tab is open (Files stays).
+- **Open with default app** (right-click a file link, or a picture in the chat): the
+  file opens in this computer's own program for its type, the PDF reader for a PDF,
+  the picture viewer for a picture. A file that is on this computer is opened where
+  it is. A file on another computer is fetched first and opened as a read-only copy,
+  and a note at the bottom says so. A program, or a script that may run, is never
+  started: on this computer it is shown in its folder instead. This needs a web file
+  manager recent enough to look a file up by its path; with an older one a note says so.
 - **Links to other sites** open in the system browser.
 - **Downloads** (session export, the file manager's download button) go straight to
   Downloads, never over an existing file (`name (1).ext`); a note at the bottom
@@ -129,7 +136,7 @@ next start; restored tabs load when first shown.
 Esc is never taken by the app: in the console, Esc interrupts a running turn.
 Middle-click closes a pane tab; right-click on a tab: reload, open in browser, copy
 address, close, close the others, close all file tabs. Right-click in a page: open a link in the pane or
-the browser, copy, paste, save an image, inspect.
+the browser, open a linked file with its default app, copy, paste, save an image, inspect.
 
 ## Where the console runs
 
@@ -228,7 +235,7 @@ Electron runtime inside it stays. On this computer:
 scripts/publish.sh ["what changed"]   # the code as an update, on the console
 ```
 
-It packs the app's code (`main.js`, `computers.js`, `updater.js`, `bundle-pick.js`, `localserver.js`, the preloads,
+It packs the app's code (`main.js`, `computers.js`, `updater.js`, `bundle-pick.js`, `localserver.js`, `openfile.js`, the preloads,
 `shell/`, the icon; `scripts/stage.sh` lists them) into an asar archive with
 `bundle.json` naming its version, the date and minute (`2026.10.23.0612`), signs it
 with an Ed25519 key and puts it in `~/.local/share/claude-console/desktop`. The
@@ -453,6 +460,7 @@ To hand a package to someone else, build it with `--public`:
 | `localserver.js` | "This computer": the Python environment, starting and stopping the console and file manager |
 | `server-requirements.txt` | the Python packages for them; `scripts/stage-server.sh` copies their code into a package |
 | `computers.js` | the list of computers: from `settings.json`, `config.json` and the command line, the single-server settings moved over, names and initials |
+| `openfile.js` | "Open with default app": whether a linked file is on this computer, the copy of one that is not, and what is never started |
 | `main.js` | window, link routing, logins, downloads, permissions, context menu, keys, menu, the streams of the computers not shown |
 | `shell/index.html`, `shell.css`, `shell.js` | the window's own page: a console `<webview>` per computer, the rail and its computers, side pane with tabs, splitter, find bar, dialogs |
 | `preload-shell.js` | the calls the window's page may make to `main.js` |
@@ -464,7 +472,7 @@ To hand a package to someone else, build it with `--public`:
 | `scripts/mac-dmg-background.html`, `make-mac-background.sh`; `assets/mac-dmg-*` | the disk image window: background page and image, layout template |
 | `scripts/build-linux.sh`, `linux-deb.sh`, `linux-install.sh` | the Linux packages: the `.deb`, and the tar.gz with its `install.sh` |
 | `scripts/stage.sh`, `publish.sh`, `make-update-key.sh` | the app's code as an update, signed, on the console |
-| `test/` | `npm test` (with `computers.test.js`); `e2e_update.py`, `e2e_config.py`, `e2e_computers.py` (several computers, against stand-in consoles), `e2e_agents.py` (the Agents button, the real console page from the checkout beside this one), `e2e_local.py` (this computer, with the real servers); `mac-dmg-roundtrip.js` (with `mac-layout-check.py`, `mac-signatures.py`); `readme_shots.py` (`figs/first-start.png`) |
+| `test/` | `npm test` (with `computers.test.js`); `e2e_update.py`, `e2e_config.py`, `e2e_computers.py` (several computers, against stand-in consoles), `e2e_agents.py` (the Agents button, the real console page from the checkout beside this one), `e2e_local.py` (this computer, with the real servers), `e2e_openfile.py` ("Open with default app", with the real file manager from the checkout beside this one); `mac-dmg-roundtrip.js` (with `mac-layout-check.py`, `mac-signatures.py`); `readme_shots.py` (`figs/first-start.png`) |
 
 `CCD_DEBUG=1` prints the keys `main.js` handles and the context menus it opens.
 
